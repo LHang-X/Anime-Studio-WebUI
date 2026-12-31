@@ -53,7 +53,8 @@ $manifest = [ordered]@{
   notes = "Extract all 7z volumes to the Studio root so bundle/models exists, then run install.ps1. Same-name files under ComfyUI/models will be overwritten only after confirmation."
 }
 $manifestPath = Join-Path $bundle "manifest.json"
-$manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+$manifestJson = $manifest | ConvertTo-Json -Depth 6
+[System.IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host ("模型包合计：{0:N2} GiB / {1:N2} GB" -f ($total / 1GB), ($total / 1e9))
 Write-Host "清单：$manifestPath"
 
