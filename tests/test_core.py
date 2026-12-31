@@ -8,7 +8,7 @@ import unittest
 os.environ.setdefault("STUDIO_DATA_DIR", tempfile.mkdtemp(prefix="anime-studio-test-"))
 os.environ.setdefault("STUDIO_COMFYUI_URL", "http://127.0.0.1:8188")
 
-from app import agent, auth, comfy, db, jobs, rag
+from app import agent, auth, character_analysis, comfy, db, jobs, rag
 
 
 class TestStudioCore(unittest.TestCase):
@@ -168,6 +168,34 @@ class TestStudioCore(unittest.TestCase):
         with db.connect() as conn:
             conn.execute("DELETE FROM projects WHERE id=?", (p["id"],))
             conn.commit()
+
+    def test_character_analysis_and_upsert(self):
+        md = {"ss_tag_frequency": json.dumps({
+            "10_hero": {"hero (series)": 8, "silver hair": 7, "red scarf": 5, "masterpiece": 2}
+        })}
+        sections = character_analysis.parse_tag_frequency(md)
+        self.assertIn("hero (series)", sections["10_hero"])
+        self.assertEqual(character_analysis._clean_name("my_hero_v3.safetensors"), "my hero")
+        card = {"name": "ZZ_An_Test", "aliases": "zz", "prompt": "hero (series), silver hair",
+                "negative": "", "lora": "none", "lora_strength": 0.8, "base_family": "Anima"}
+        self.assertEqual(db.upsert_character(card, overwrite=False), "created")
+        self.assertEqual(db.upsert_character(card, overwrite=False), "skipped")
+        card["lora_strength"] = 0.9
+        self.assertEqual(db.upsert_character(card, overwrite=True), "updated")
+        with db.connect() as conn:
+            rid = conn.execute("SELECT id FROM character_cards WHERE name=?", ("ZZ_An_Test",)).fetchone()["id"]
+        self.assertEqual(db.get_character(rid)["lora_strength"], 0.9)
+        db.delete_character(rid)
+
+    def test_dataset_character_analysis(self):
+        ds = db.create_dataset("ZZ analysis ds", "character", "测试角色", "ohwx_zz", "anima-base-v1.0.safetensors", "", None)
+        img = db.add_dataset_image(ds["id"], "zz.png")
+        db.update_dataset_image(img["id"], "ohwx_zz, 1girl, silver hair, red scarf", "manual")
+        result = character_analysis.analyze_dataset(ds["id"])
+        self.assertEqual(result["candidate"]["base_family"], "Anima")
+        self.assertIn("ohwx_zz", result["candidate"]["prompt"])
+        self.assertIn("silver hair", result["candidate"]["prompt"])
+        db.delete_dataset(ds["id"])
 
 
 if __name__ == "__main__":

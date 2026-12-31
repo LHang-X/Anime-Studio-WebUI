@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, ai, auth, comfy, config, db, jobs, rag, vector_store
+from . import agent, ai, auth, character_analysis, comfy, config, db, jobs, rag, vector_store
 
 APP_VERSION = "1.6.1"
 
@@ -101,6 +101,24 @@ class CharacterUpdateIn(BaseModel):
     base_family: Optional[str] = None
 
 
+class CharacterAnalyzeIn(BaseModel):
+    lora_name: str
+    save: bool = False
+    overwrite: bool = False
+
+
+class DatasetAnalyzeIn(BaseModel):
+    dataset_id: int
+    lora_name: str = ""
+    save: bool = False
+    overwrite: bool = False
+
+
+class CharacterImportIn(BaseModel):
+    cards: List[CharacterIn]
+    overwrite: bool = False
+
+
 class ReviewIn(BaseModel):
     status: str = "unreviewed"
 
@@ -125,6 +143,11 @@ class DatasetUpdateIn(BaseModel):
 
 class DatasetImageIn(BaseModel):
     filename: str
+    image_base64: str
+
+
+class CharacterImageIn(BaseModel):
+    filename: str = "image.png"
     image_base64: str
 
 
@@ -620,11 +643,159 @@ async def model_import(request: Request, kind: str = "lora", filename: str = "",
     return {"ok": True, "name": target.name, "kind": kind, "bytes": total, "dir": str(target_dir)}
 
 
+@app.post("/api/models/open-folder")
+def models_open_folder(kind: str = "lora", user=Depends(auth.require_editor)):
+    if not config.COMFYUI_ROOT:
+        raise HTTPException(status_code=400, detail="未检测到 ComfyUI 目录")
+    sub = "loras" if kind == "lora" else "checkpoints"
+    folder = (config.COMFYUI_ROOT / "models" / sub).resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        result = comfy.open_folder("lora" if kind == "lora" else "dataset", str(folder))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="打开文件夹失败: " + str(exc))
+    if result.get("ok") is False:
+        raise HTTPException(status_code=502, detail=result.get("error") or "打开文件夹失败")
+    return {"ok": True, "path": str(folder)}
+
+
 @app.get("/api/characters")
 def characters(user=Depends(auth.current_user)):
     with db.connect() as conn:
         rows = conn.execute("SELECT * FROM character_cards ORDER BY id").fetchall()
-    return {"characters": [dict(r) for r in rows]}
+    out = []
+    for r in rows:
+        card = dict(r)
+        imgs = db.list_character_images(card["id"])
+        card["images"] = [{
+            "id": im["id"], "filename": im["filename"],
+            "url": "/api/characters/%d/images/%d/file" % (card["id"], im["id"]),
+        } for im in imgs]
+        card["cover_url"] = card["images"][0]["url"] if card["images"] else ""
+        out.append(card)
+    return {"characters": out}
+
+
+@app.get("/api/characters/{card_id}")
+def character_get(card_id: int, user=Depends(auth.current_user)):
+    card = db.get_character(card_id)
+    if not card:
+        raise HTTPException(status_code=404, detail="角色卡不存在")
+    imgs = db.list_character_images(card_id)
+    card["images"] = [{
+        "id": im["id"], "filename": im["filename"],
+        "url": "/api/characters/%d/images/%d/file" % (card_id, im["id"]),
+    } for im in imgs]
+    card["cover_url"] = card["images"][0]["url"] if card["images"] else ""
+    return {"ok": True, "character": card}
+
+
+def _character_root(card_id: int) -> Path:
+    return config.DATA_DIR / "characters" / ("card_%d" % card_id)
+
+
+@app.post("/api/characters/{card_id}/images")
+def character_image_upload(card_id: int, body: CharacterImageIn, user=Depends(auth.require_admin)):
+    card = db.get_character(card_id)
+    if not card:
+        raise HTTPException(status_code=404, detail="角色卡不存在")
+    raw = body.image_base64.strip()
+    if raw.startswith("data:"):
+        raw = raw.split(",", 1)[-1]
+    try:
+        data = base64.b64decode(raw)
+    except Exception:
+        raise HTTPException(status_code=400, detail="image_base64 无法解码")
+    if not data or len(data) > 30 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="图片为空或超过 30MB")
+    root = _character_root(card_id)
+    root.mkdir(parents=True, exist_ok=True)
+    filename = _safe_image_filename(body.filename)
+    target = root / filename
+    n = 2
+    while target.exists():
+        target = root / ("%s_%d%s" % (Path(filename).stem, n, Path(filename).suffix))
+        n += 1
+    target.write_bytes(data)
+    img = db.add_character_image(card_id, target.name)
+    with db.connect() as conn:
+        db.audit(conn, user, "character.image_upload", "character:%s" % card_id, target.name)
+        conn.commit()
+    return {"ok": True, "image": {
+        "id": img["id"], "filename": target.name,
+        "url": "/api/characters/%d/images/%d/file" % (card_id, img["id"]),
+    }}
+
+
+@app.get("/api/characters/{card_id}/images/{image_id}/file")
+def character_image_file(card_id: int, image_id: int, user=Depends(auth.current_user)):
+    img = db.get_character_image(image_id)
+    if not img or int(img["card_id"]) != int(card_id):
+        raise HTTPException(status_code=404, detail="图片不存在")
+    path = _character_root(card_id) / img["filename"]
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="文件不存在")
+    return FileResponse(str(path))
+
+
+@app.delete("/api/characters/{card_id}/images/{image_id}")
+def character_image_delete(card_id: int, image_id: int, user=Depends(auth.require_admin)):
+    img = db.get_character_image(image_id)
+    if not img or int(img["card_id"]) != int(card_id):
+        raise HTTPException(status_code=404, detail="图片不存在")
+    db.delete_character_image(image_id)
+    try:
+        (_character_root(card_id) / img["filename"]).unlink(missing_ok=True)
+    except Exception:
+        pass
+    with db.connect() as conn:
+        db.audit(conn, user, "character.image_delete", "character:%s" % card_id, img["filename"])
+        conn.commit()
+    return {"ok": True}
+
+
+def _save_character_cards(cards: List[Dict[str, Any]], overwrite: bool, user: Dict[str, Any], action: str) -> Dict[str, int]:
+    counts = {"created": 0, "updated": 0, "skipped": 0}
+    for card in cards:
+        try:
+            result = db.upsert_character(card, overwrite=overwrite)
+            counts[result] = counts.get(result, 0) + 1
+        except Exception:
+            counts["skipped"] += 1
+    with db.connect() as conn:
+        db.audit(conn, user, action, "characters", "created=%d updated=%d skipped=%d" % (
+            counts["created"], counts["updated"], counts["skipped"]))
+        conn.commit()
+    return counts
+
+
+@app.post("/api/characters/analyze-lora")
+def character_analyze_lora(body: CharacterAnalyzeIn, user=Depends(auth.require_admin)):
+    try:
+        result = character_analysis.analyze_lora(body.lora_name)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if body.save:
+        result["saved"] = _save_character_cards(result.get("candidates") or [], body.overwrite, user, "character.analyze_lora")
+    return result
+
+
+@app.post("/api/characters/analyze-dataset")
+def character_analyze_dataset(body: DatasetAnalyzeIn, user=Depends(auth.require_admin)):
+    try:
+        result = character_analysis.analyze_dataset(body.dataset_id, body.lora_name)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if body.save and result.get("candidate"):
+        result["saved"] = _save_character_cards([result["candidate"]], body.overwrite, user, "character.analyze_dataset")
+    return result
+
+
+@app.post("/api/characters/import")
+def character_import(body: CharacterImportIn, user=Depends(auth.require_admin)):
+    cards = [c.model_dump() for c in body.cards]
+    counts = _save_character_cards(cards, body.overwrite, user, "character.import")
+    return {"ok": True, "saved": counts}
 
 
 @app.post("/api/characters")
@@ -660,6 +831,7 @@ def character_update(card_id: int, body: CharacterUpdateIn, user=Depends(auth.re
 def character_delete(card_id: int, user=Depends(auth.require_admin)):
     if not db.delete_character(card_id):
         raise HTTPException(status_code=404, detail="角色卡不存在")
+    shutil.rmtree(_character_root(card_id), ignore_errors=True)
     with db.connect() as conn:
         db.audit(conn, user, "character.delete", "character:%s" % card_id)
         conn.commit()

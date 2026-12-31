@@ -253,6 +253,17 @@ Object.assign(EN, {
   "打开图片文件夹": "Open images folder", "打开训练文件夹": "Open training folder",
   "选择图片文件夹": "Choose image folder", "图片目录：": "Images path: ",
 });
+Object.assign(EN, {
+  "分析 LoRA": "Analyze LoRA", "分析数据集": "Analyze Dataset", "开始分析": "Analyze",
+  "导入新角色（跳过已有": "Import new (skip existing", "覆盖导入": "Overwrite import",
+  "保存修改": "Save Changes", "取消编辑": "Cancel Edit", "编辑": "Edit", "角色提示词": "Character prompt",
+  "负向提示词": "Negative prompt", "分析": "Analyze", "填入下方表单": "Fill form below",
+});
+Object.assign(EN, {
+  "从 LoRA 分析角色": "Analyze characters from LoRA", "把 LoRA 文件拖到这里": "Drop a LoRA file here",
+  "打开 LoRA 文件夹": "Open LoRA folder", "去模型页": "Models", "分析本机 LoRA": "Analyze local LoRA",
+  "添加图片": "Add image", "身份卡": "Character card", "支持 .safetensors；也可以直接分析本机已有 LoRA": "Supports .safetensors; or analyze an installed LoRA",
+});
 function translateUiText(raw) {
   if (!raw) return raw;
   const key = raw.trim();
@@ -1269,46 +1280,225 @@ async function renderCharacters() {
   const data = await api("/api/characters");
   if (state.view !== "characters") return;
   const cards = data.characters || [];
+  const admin = state.me.role === "admin";
+  const loraOptions = (state.loras || []).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
   $("#view").innerHTML = `
     <div class="card">
-      <div class="card-title-row"><h2>角色库</h2><div class="actions"><span class="badge">${cards.length} 个角色</span>${state.me.role === "admin" ? `<button class="small-btn" id="char-sync">从插件同步角色库</button>` : ""}</div></div>
+      <div class="card-title-row"><h2>角色库</h2><div class="actions">
+        <span class="badge">${cards.length} 个角色</span>
+        ${admin ? `<button class="small-btn" id="char-sync">从插件同步</button><button class="small-btn" id="char-analyze-dataset">分析数据集</button>` : ""}
+      </div></div>
+      ${admin ? `<div class="card" style="margin-bottom:12px">
+        <div class="card-title-row"><h3>从 LoRA 分析角色</h3><div class="actions"><button class="small-btn" id="char-open-lora">打开 LoRA 文件夹</button><button class="small-btn" id="char-go-models">去模型页</button></div></div>
+        <div id="char-drop" class="dropzone" tabindex="0" style="margin-top:8px">
+          <b>把 LoRA 文件拖到这里</b>，或者
+          <label style="display:inline-block;padding:4px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;color:#93c5fd">选择文件<input type="file" id="char-lora-file" accept=".safetensors,.ckpt,.pt,.pth,.bin" style="display:none"></label>
+          <div class="muted small" id="char-drop-msg">支持 .safetensors；也可以直接分析本机已有 LoRA</div>
+        </div>
+        <div class="form-actions"><select id="char-lora-select" style="max-width:420px">${(state.loras || []).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="primary" id="char-lora-run">分析本机 LoRA</button></div>
+        <div id="char-lora-result"></div>
+      </div>` : ""}
+      <div id="char-analysis" class="card" style="display:none;margin-bottom:12px"></div>
       ${cards.length ? `<div class="char-grid">${cards.map((c) => `
-        <div class="char-card"><h3>${esc(c.name)}</h3>
+        <div class="char-card" data-char-card="${c.id}">
+          <div class="char-images" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${(c.images || []).map((im) => `<div style="position:relative"><img class="zoomable" src="${im.url}" alt="${esc(c.name)}" data-char-img="${im.id}" style="width:76px;height:76px;object-fit:cover;border-radius:8px">${admin ? `<button class="small-btn danger" data-char-img-del="${im.id}" data-card-id="${c.id}" style="position:absolute;top:-7px;right:-7px;padding:1px 6px">×</button>` : ""}</div>`).join("")}</div>
+          <h3>${esc(c.name)}</h3>
           <div class="kv">别名：${esc(c.aliases || "-")}</div>
           <div class="prompt">${esc(c.prompt || "")}</div>
           <div class="kv">LoRA：${esc(c.lora || "none")} · 强度 ${c.lora_strength} · 家族：${esc(c.base_family || "auto")}${(c.lora && c.lora !== "none" && !state.loras.includes(c.lora)) ? ' <span class="badge warn">未安装</span>' : ""}</div>
-          ${state.me.role === "admin" ? `<div style="margin-top:8px"><button class="small-btn danger" data-char-del="${c.id}">删除角色卡</button></div>` : ""}
-        </div>`).join("")}</div>` : `<div class="empty">角色库为空。首次启动会从插件 characters.json 导入；管理员也可在下方添加。</div>`}
+          ${admin ? `<div class="actions" style="margin-top:8px"><button class="small-btn" data-char-edit="${c.id}">编辑</button><label class="small-btn" style="display:inline-block;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:6px 10px">添加图片<input type="file" data-char-file="${c.id}" accept="image/png,image/jpeg,image/webp,image/*" style="display:none"></label><button class="small-btn danger" data-char-del="${c.id}">删除</button></div>` : ""}
+        </div>`).join("")}</div>` : `<div class="empty">角色库为空。管理员可以从插件同步、分析 LoRA 或分析数据集生成。</div>`}
     </div>
-    ${state.me.role === "admin" ? `<div class="card"><h3>添加角色卡</h3>
+    ${admin ? `<div class="card"><h3 id="char-form-title">添加角色卡</h3>
       <form id="char-form"><div class="form-grid">
         <div><label>名称</label><input id="c-name" required placeholder="角色名"></div>
         <div><label>别名（逗号分隔）</label><input id="c-aliases" placeholder="别名1, 别名2"></div>
-        <div><label>LoRA 文件</label><input id="c-lora" placeholder="none"></div>
+        <div><label>LoRA 文件</label><input id="c-lora" list="char-lora-list" placeholder="none"><datalist id="char-lora-list">${loraOptions}</datalist></div>
         <div><label>LoRA 强度</label><input id="c-strength" type="number" step="0.05" value="0.8"></div>
         <div><label>底模家族</label><select id="c-family"><option value="">自动</option><option>Illustrious</option><option>SDXL</option><option>Anima</option><option>SD1.5</option></select></div>
         <div class="wide"><label>角色提示词</label><textarea id="c-prompt" placeholder="角色身份、发型、瞳色、服装基础标签"></textarea></div>
-      </div><div class="form-actions"><button type="submit" class="primary">添加角色卡</button><span class="muted" id="c-msg"></span></div></form>
+        <div class="wide"><label>负向提示词</label><textarea id="c-negative"></textarea></div>
+      </div><div class="form-actions"><button type="submit" class="primary" id="char-submit">添加角色卡</button><button type="button" class="small-btn" id="char-cancel" style="display:none">取消编辑</button><span class="muted" id="c-msg"></span></div></form>
     </div>` : ""}
   `;
-  const f = $("#char-form");
-  const syncBtn = $("#char-sync");
-  if (syncBtn) syncBtn.addEventListener("click", async () => {
-    try { const r = await api("/api/characters/sync", { method: "POST" }); toast("已同步，新增 " + (r.inserted || 0) + " 个角色", "ok"); renderCharacters(); }
-    catch (e) { toast(e.message, "err"); }
-  });
+  const analysis = $("#char-analysis");
+  const showAnalysis = (html) => { analysis.style.display = "block"; analysis.innerHTML = html; };
+  const fillForm = (c) => {
+    $("#c-name").value = c.name || "";
+    $("#c-aliases").value = c.aliases || "";
+    $("#c-lora").value = c.lora || "none";
+    $("#c-strength").value = c.lora_strength != null ? c.lora_strength : 0.8;
+    $("#c-family").value = ["Anima", "Illustrious", "SDXL", "SD1.5"].includes(c.base_family) ? c.base_family : "";
+    $("#c-prompt").value = c.prompt || "";
+    $("#c-negative").value = c.negative || "";
+  };
+  const startEdit = (id) => {
+    const c = cards.find((x) => String(x.id) === String(id));
+    if (!c) return;
+    state.editingCharacter = c.id;
+    fillForm(c);
+    $("#char-form-title").textContent = "编辑角色卡 · " + c.name;
+    $("#char-submit").textContent = "保存修改";
+    $("#char-cancel").style.display = "";
+    $("#char-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const resetForm = () => {
+    state.editingCharacter = null;
+    const f = $("#char-form");
+    if (f) f.reset();
+    if ($("#char-form-title")) $("#char-form-title").textContent = "添加角色卡";
+    if ($("#char-submit")) $("#char-submit").textContent = "添加角色卡";
+    if ($("#char-cancel")) $("#char-cancel").style.display = "none";
+  };
+  $$("#view [data-char-edit]").forEach((b) => b.addEventListener("click", () => startEdit(b.dataset.charEdit)));
   $$("#view [data-char-del]").forEach((b) => b.addEventListener("click", async () => {
     if (!confirm("确认删除这张角色卡？")) return;
     try { await api("/api/characters/" + b.dataset.charDel, { method: "DELETE" }); toast("已删除", "ok"); renderCharacters(); }
     catch (e) { toast(e.message, "err"); }
   }));
+  const syncBtn = $("#char-sync");
+  if (syncBtn) syncBtn.addEventListener("click", async () => {
+    try { const r = await api("/api/characters/sync", { method: "POST" }); toast("已同步，新增 " + (r.inserted || 0) + " 个角色", "ok"); renderCharacters(); }
+    catch (e) { toast(e.message, "err"); }
+  });
+  const runLoraAnalysis = async (loraName) => {
+    if (!loraName) return;
+    const box = $("#char-lora-result");
+    if (box) box.innerHTML = `<div class="muted small">分析中…</div>`;
+    try {
+      const r = await api("/api/characters/analyze-lora", { method: "POST", body: { lora_name: loraName } });
+      const list = r.candidates || [];
+      const md = r.metadata || {};
+      box.innerHTML = `
+        <div class="kv" style="margin-top:8px">${esc(md.title || r.lora_name)} · ${esc(md.base_family || "未知家族")} · dim ${md.network_dim || "-"} / alpha ${md.network_alpha || "-"} · 推荐强度 ${md.recommended_strength || "-"}</div>
+        <div class="muted small">${(r.notes || []).map(esc).join("；")}</div>
+        <div class="scroll-box" style="margin-top:8px">${list.map((c) => `<div class="kv"><b>${esc(c.name)}</b> · ${esc(c.lora || "none")} · ${esc(c.base_family || "auto")}<div class="muted small">${esc(c.prompt || "")}</div></div>`).join("")}</div>
+        <div class="form-actions"><button class="primary" id="ca-save-new">导入新角色（跳过已有 ${list.length} 个）</button><button class="small-btn" id="ca-save-overwrite">覆盖导入</button></div>`;
+      const save = async (overwrite) => {
+        try {
+          const x = await api("/api/characters/analyze-lora", { method: "POST", body: { lora_name: loraName, save: true, overwrite } });
+          const n = x.saved || {};
+          toast(`分析完成：新增 ${n.created || 0}，更新 ${n.updated || 0}，跳过 ${n.skipped || 0}`, "ok");
+          renderCharacters();
+        } catch (e) { toast(e.message, "err"); }
+      };
+      $("#ca-save-new").addEventListener("click", () => save(false));
+      $("#ca-save-overwrite").addEventListener("click", () => save(true));
+    } catch (e) { if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; toast(e.message, "err"); }
+  };
+  const uploadLoraForAnalysis = (file) => {
+    if (!file) return;
+    if (!/\.(safetensors|ckpt|pt|pth|bin)$/i.test(file.name)) { toast("请拖入 LoRA 模型文件", "err"); return; }
+    const msg = $("#char-drop-msg");
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/models/import?kind=lora&filename=${encodeURIComponent(file.name)}`, true);
+    xhr.upload.onprogress = (ev) => { if (msg) msg.textContent = ev.lengthComputable ? `上传中 ${Math.round(ev.loaded / ev.total * 100)}%` : "上传中…"; };
+    xhr.onerror = () => { if (msg) msg.textContent = "上传失败"; toast("LoRA 上传失败", "err"); };
+    xhr.onload = async () => {
+      try {
+        const data = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status >= 400) throw new Error(data.detail || ("HTTP " + xhr.status));
+        if (msg) msg.textContent = "已上传并分析：" + data.name;
+        await loadBase(true);
+        const sel = $("#char-lora-select");
+        if (sel && ![...sel.options].some((o) => o.value === data.name)) {
+          const opt = document.createElement("option"); opt.value = data.name; opt.textContent = data.name; sel.appendChild(opt);
+        }
+        if (sel) sel.value = data.name;
+        await runLoraAnalysis(data.name);
+      } catch (e) { if (msg) msg.textContent = e.message; toast(e.message, "err"); }
+    };
+    xhr.send(file);
+    if (msg) msg.textContent = "上传中…";
+  };
+  const drop = $("#char-drop");
+  if (drop) {
+    ["dragenter", "dragover"].forEach((evt) => drop.addEventListener(evt, (ev) => { ev.preventDefault(); ev.stopPropagation(); drop.classList.add("dragover"); }));
+    ["dragleave", "dragend"].forEach((evt) => drop.addEventListener(evt, (ev) => { ev.preventDefault(); drop.classList.remove("dragover"); }));
+    drop.addEventListener("drop", (ev) => {
+      ev.preventDefault(); ev.stopPropagation(); drop.classList.remove("dragover");
+      const files = ev.dataTransfer && ev.dataTransfer.files;
+      if (files && files.length) uploadLoraForAnalysis(files[0]);
+    });
+    drop.addEventListener("click", (ev) => { if (ev.target.tagName !== "INPUT" && ev.target.tagName !== "LABEL") $("#char-lora-file").click(); });
+    $("#char-lora-file").addEventListener("change", (ev) => uploadLoraForAnalysis(ev.target.files[0]));
+  }
+  const loraRun = $("#char-lora-run");
+  if (loraRun) loraRun.addEventListener("click", () => runLoraAnalysis($("#char-lora-select").value));
+  const openLora = $("#char-open-lora");
+  if (openLora) openLora.addEventListener("click", async () => {
+    try { const r = await api("/api/models/open-folder?kind=lora", { method: "POST" }); toast("已打开：" + r.path, "ok"); }
+    catch (e) { toast(e.message, "err"); }
+  });
+  const goModels = $("#char-go-models");
+  if (goModels) goModels.addEventListener("click", () => setView("models"));
+  // Character card images: view / delete / upload
+  $$("#view [data-char-img]").forEach((img) => img.addEventListener("click", () => {
+    const cardId = img.closest("[data-char-card]")?.dataset.charCard;
+    const c = cards.find((x) => String(x.id) === String(cardId));
+    if (!c) return;
+    const items = (c.images || []).map((im) => ({ url: im.url, prompt: c.prompt || "", meta: c.name + " · " + im.filename, download: im.filename }));
+    const idx = (c.images || []).findIndex((im) => String(im.id) === String(img.dataset.charImg));
+    openViewer(items, idx >= 0 ? idx : 0);
+  }));
+  $$("#view [data-char-img-del]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("确认删除这张角色图片？")) return;
+    try { await api(`/api/characters/${b.dataset.cardId}/images/${b.dataset.charImgDel}`, { method: "DELETE" }); toast("图片已删除", "ok"); renderCharacters(); }
+    catch (e) { toast(e.message, "err"); }
+  }));
+  const uploadCharImage = async (cardId, file) => {
+    if (!file) return;
+    if (!/^image\//.test(file.type) && !/\.(png|jpe?g|webp)$/i.test(file.name)) { toast("请选择图片文件", "err"); return; }
+    try {
+      await api(`/api/characters/${cardId}/images`, { method: "POST", body: { filename: file.name, image_base64: await _b64(file) } });
+      toast("角色图片已添加", "ok"); renderCharacters();
+    } catch (e) { toast(e.message, "err"); }
+  };
+  $$("#view [data-char-file]").forEach((inp) => inp.addEventListener("change", (ev) => uploadCharImage(inp.dataset.charFile, ev.target.files[0])));
+  $$("#view [data-char-card]").forEach((cardEl) => {
+    cardEl.addEventListener("dragover", (ev) => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes("Files")) ev.preventDefault(); });
+    cardEl.addEventListener("drop", async (ev) => {
+      const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (!f) return;
+      if (/\.(safetensors|ckpt|pt|pth|bin)$/i.test(f.name)) { ev.preventDefault(); const dropEl = $("#char-drop"); if (dropEl) dropEl.scrollIntoView({ behavior: "smooth" }); uploadLoraForAnalysis(f); return; }
+      if (/^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name)) { ev.preventDefault(); uploadCharImage(cardEl.dataset.charCard, f); }
+    });
+  });
+  const dsBtn = $("#char-analyze-dataset");
+  if (dsBtn) dsBtn.addEventListener("click", async () => {
+    try {
+      const ds = await api("/api/datasets");
+      const list = ds.datasets || [];
+      if (!list.length) { showAnalysis(`<div class="empty">还没有数据集</div>`); return; }
+      showAnalysis(`<h3>分析数据集</h3><div class="form-actions"><select id="ca-dataset" style="max-width:360px">${list.map((d) => `<option value="${d.id}">${esc(d.name)}（${d.image_count} 张）</option>`).join("")}</select><button class="primary" id="ca-ds-run">分析</button><span class="muted" id="ca-ds-msg"></span></div><div id="ca-ds-result"></div>`);
+      $("#ca-ds-run").addEventListener("click", async () => {
+        $("#ca-ds-msg").textContent = "分析中…";
+        try {
+          const r = await api("/api/characters/analyze-dataset", { method: "POST", body: { dataset_id: parseInt($("#ca-dataset").value, 10) } });
+          $("#ca-ds-msg").textContent = "";
+          $("#ca-ds-result").innerHTML = `<div class="muted small">${(r.notes || []).map(esc).join("；") || "已根据数据集标注生成角色草稿"}</div><div class="form-actions"><button class="small-btn" id="ca-ds-fill">填入下方表单</button></div>`;
+          $("#ca-ds-fill").addEventListener("click", () => { resetForm(); fillForm(r.candidate); $("#char-form").scrollIntoView({ behavior: "smooth", block: "start" }); toast("已填入，确认后可保存", "ok"); });
+        } catch (e) { $("#ca-ds-msg").textContent = e.message; toast(e.message, "err"); }
+      });
+    } catch (e) { toast(e.message, "err"); }
+  });
+  const f = $("#char-form");
   if (f) f.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    const body = {
+      name: $("#c-name").value.trim(), aliases: $("#c-aliases").value.trim(), prompt: $("#c-prompt").value.trim(),
+      negative: $("#c-negative").value.trim(), lora: $("#c-lora").value.trim() || "none",
+      lora_strength: parseFloat($("#c-strength").value) || 0.8, base_family: $("#c-family").value,
+    };
     try {
-      await api("/api/characters", { method: "POST", body: { name: $("#c-name").value.trim(), aliases: $("#c-aliases").value.trim(), prompt: $("#c-prompt").value.trim(), negative: "", lora: $("#c-lora").value.trim() || "none", lora_strength: parseFloat($("#c-strength").value) || 0.8, base_family: $("#c-family").value } });
-      toast("角色已添加", "ok"); renderCharacters();
+      if (state.editingCharacter) await api("/api/characters/" + state.editingCharacter, { method: "PUT", body });
+      else await api("/api/characters", { method: "POST", body });
+      toast(state.editingCharacter ? "角色已更新" : "角色已添加", "ok");
+      resetForm(); renderCharacters();
     } catch (e) { $("#c-msg").textContent = e.message; toast(e.message, "err"); }
   });
+  const cancelBtn = $("#char-cancel");
+  if (cancelBtn) cancelBtn.addEventListener("click", () => { resetForm(); });
 }
 
 async function renderModels() {

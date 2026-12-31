@@ -83,6 +83,13 @@ CREATE TABLE IF NOT EXISTS character_cards (
   base_family TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS character_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id INTEGER NOT NULL REFERENCES character_cards(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(card_id, filename)
+);
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
@@ -315,6 +322,84 @@ def delete_character(card_id: int) -> bool:
         cur = conn.execute("DELETE FROM character_cards WHERE id=?", (card_id,))
         conn.commit()
         return cur.rowcount > 0
+
+
+def get_character(card_id: int) -> Optional[Dict[str, Any]]:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM character_cards WHERE id=?", (card_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def list_character_images(card_id: int) -> List[Dict[str, Any]]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM character_images WHERE card_id=? ORDER BY id", (card_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def add_character_image(card_id: int, filename: str) -> Dict[str, Any]:
+    with connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO character_images(card_id, filename, created_at) VALUES(?,?,?)",
+            (card_id, filename, now_iso()),
+        )
+        conn.commit()
+        return dict(conn.execute("SELECT * FROM character_images WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
+def get_character_image(image_id: int) -> Optional[Dict[str, Any]]:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM character_images WHERE id=?", (image_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def delete_character_image(image_id: int) -> Optional[Dict[str, Any]]:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM character_images WHERE id=?", (image_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute("DELETE FROM character_images WHERE id=?", (image_id,))
+        conn.commit()
+        return dict(row)
+
+
+def upsert_character(card: Dict[str, Any], overwrite: bool = False) -> str:
+    """Insert a card or update an existing one by name. Returns created / updated / skipped."""
+    name = str(card.get("name") or "").strip()[:60]
+    if not name:
+        raise ValueError("角色名不能为空")
+    aliases = card.get("aliases") or ""
+    if isinstance(aliases, (list, tuple)):
+        aliases = ", ".join(str(x) for x in aliases if str(x).strip())
+    values = {
+        "aliases": str(aliases),
+        "prompt": str(card.get("prompt") or ""),
+        "negative": str(card.get("negative") or ""),
+        "lora": str(card.get("lora") or "none"),
+        "lora_strength": float(card.get("lora_strength") or 0.8),
+        "base_family": str(card.get("base_family") or ""),
+    }
+    with connect() as conn:
+        row = conn.execute("SELECT id FROM character_cards WHERE name=?", (name,)).fetchone()
+        if row:
+            if not overwrite:
+                return "skipped"
+            conn.execute(
+                "UPDATE character_cards SET aliases=?, prompt=?, negative=?, lora=?, lora_strength=?, base_family=? WHERE id=?",
+                (values["aliases"], values["prompt"], values["negative"], values["lora"],
+                 values["lora_strength"], values["base_family"], row["id"]),
+            )
+            conn.commit()
+            return "updated"
+        conn.execute(
+            "INSERT INTO character_cards(name, aliases, prompt, negative, lora, lora_strength, base_family, created_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            (name, values["aliases"], values["prompt"], values["negative"], values["lora"],
+             values["lora_strength"], values["base_family"], now_iso()),
+        )
+        conn.commit()
+        return "created"
 
 
 def set_review_status(item_id: int, status: str) -> Optional[Dict[str, Any]]:
