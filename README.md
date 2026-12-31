@@ -1,8 +1,8 @@
 # Anime Studio WebUI
 
-本地二次元出图工作室控制台，FastAPI + SQLite 后端，原生 JS 前端，出图接 ComfyUI。现在当 demo 用，数据都在本机，第一次打开会让你创建管理员。
+这是一个本地二次元出图工作室控制台，FastAPI + SQLite 做后端，原生 JS 做前端，出图接 ComfyUI，目前是 demo，数据都在本机，第一次打开会让你创建管理员。
 
-做的时候主要围绕出图流程：账号和项目、批量任务、图库、LoRA 数据管理；另外接了 LangChain 做提示词扩写，知识库用 Chroma + BGE-small-zh 和 BM25 混合检索，还有一个工具调用循环，可以查项目、建任务、取消或重试任务、补知识库。
+功能围绕出图流程来做：账号、项目、批量任务、图库和 LoRA 数据管理；也接了 LangChain 做提示词扩写，知识库用 Chroma + BGE-small-zh 和 BM25 混合检索，外加一个工具调用循环，可以查项目、建任务、取消或重试任务、补知识库。
 
 ## 模型
 
@@ -15,7 +15,7 @@
 | qwen_image_vae.safetensors | [Hugging Face](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors) | `ComfyUI/models/vae/` |
 | anima_wuwa_characters_v1.safetensors | [GitHub](https://github.com/LHang-X/Anime-Studio-WebUI/raw/main/loras/anima_wuwa_characters_v1.safetensors) | `ComfyUI/models/loras/` |
 
-LoRA 放在仓库的 `loras/` 里，用 Git LFS 存储。网页点链接就能下；命令行 clone 的话先装 git-lfs，再 `git lfs pull`。
+LoRA 放在仓库的 `loras/` 里，用 Git LFS 存储；网页上点链接就能下载，命令行 clone 的话先装 git-lfs，再执行 `git lfs pull`。
 
 ## 启动
 
@@ -28,9 +28,9 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 `
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-安装脚本会补插件、创建 `.venv`、装依赖、写 `.studio.json`。已有的模型和数据不会动。
+安装脚本会补插件、创建 `.venv`、装依赖、写 `.studio.json`，不会动已有的模型和数据。
 
-启动后打开 <http://127.0.0.1:8200>。第一次进入会提示创建管理员。
+启动后打开 <http://127.0.0.1:8200>，第一次进入会提示创建管理员。
 
 ## 配置
 
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1
 
 ## 训练
 
-LoRA 数据页可以打标签、校验数据、生成训练计划、准备训练文件、启动训练。训练用本机的 `sd-scripts`，启动前先跑一次「训练环境自检」，看显卡和路径对不对。
+LoRA 数据页可以打标签、校验数据、生成训练计划、准备训练文件、启动训练；训练用本机的 `sd-scripts`，启动前先跑一次「训练环境自检」，看显卡和路径对不对。
 
 ## 其他
 
