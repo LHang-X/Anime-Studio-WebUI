@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN" translate="no" class="notranslate">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
+  <title>Anime Studio · 二次元工作室控制台</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body translate="no">
+  <div id="auth-view" class="auth-shell">
+    <button id="lang-toggle-auth" class="ghost small-btn no-i18n" style="position:fixed;top:18px;right:18px;z-index:10">English</button>
+    <div class="auth-card">
+      <div class="brand-mark">AS</div>
+      <h1>Anime Studio</h1>
+      <p class="muted">二次元出图工作室控制台 · 本地优先</p>
+      <div id="setup-box" class="hidden">
+        <h2>首次使用：创建管理员</h2>
+        <form id="setup-form">
+          <label>用户名</label>
+          <input id="setup-user" autocomplete="username" required minlength="2" placeholder="admin">
+          <label>密码（至少 6 位）</label>
+          <input id="setup-pass" type="password" autocomplete="new-password" required minlength="6">
+          <label>确认密码</label>
+          <input id="setup-pass2" type="password" autocomplete="new-password" required minlength="6">
+          <button type="submit" class="primary">创建管理员并进入</button>
+        </form>
+        <p class="hint">账号与密码只保存在本机 SQLite，不会上传。</p>
+      </div>
+      <div id="login-box">
+        <h2>登录工作室</h2>
+        <form id="login-form">
+          <label>用户名</label>
+          <input id="login-user" autocomplete="username" required>
+          <label>密码</label>
+          <input id="login-pass" type="password" autocomplete="current-password" required>
+          <button type="submit" class="primary">登录</button>
+        </form>
+        <p class="hint" id="login-hint">还没有账号？首次启动请先创建管理员。</p>
+      </div>
+      <div id="comfy-status" class="status-line"></div>
+    </div>
+  </div>
+
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="side-brand"><span class="brand-dot">AS</span><div><b>Anime Studio</b><small>二次元工作室</small></div></div>
+      <nav id="nav" class="nav">
+        <div class="nav-group">创作</div>
+        <button data-view="dashboard" class="active">工作台</button>
+        <button data-view="jobs">任务队列</button>
+        <button data-view="gallery">图库</button>
+        <div class="nav-group">资产</div>
+        <button data-view="characters">角色库</button>
+        <button data-view="models">模型</button>
+        <button data-view="datasets">LoRA 数据</button>
+        <div class="nav-group">智能</div>
+        <button data-view="knowledge">知识库</button>
+        <button data-view="ai">AI 设置</button>
+        <div class="nav-group">系统</div>
+        <button data-view="users" data-admin="1">用户管理</button>
+        <button data-view="audit" data-admin="1">审计日志</button>
+      </nav>
+      <div class="side-foot">
+        <div id="me-name" class="me-name"></div>
+        <div id="me-role" class="muted small"></div>
+        <button id="lang-toggle" class="ghost small-btn no-i18n" style="width:100%;margin-top:8px">English</button>
+        <button id="change-pass" class="ghost small-btn" style="width:100%;margin-top:8px">修改密码</button>
+        <button id="logout" class="ghost small-btn">退出登录</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">工作台</h1>
+          <div id="page-sub" class="muted small"></div>
+        </div>
+        <div id="comfy-pill" class="pill"></div>
+      </header>
+      <section id="view" class="view"></section>
+    </main>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <div id="image-viewer" class="image-viewer hidden no-i18n">
+    <div class="viewer-backdrop" id="viewer-backdrop"></div>
+    <div class="viewer-dialog">
+      <button id="viewer-close" class="viewer-btn viewer-close" title="Close">×</button>
+      <button id="viewer-prev" class="viewer-btn viewer-prev" title="Previous">‹</button>
+      <img id="viewer-img" alt="preview">
+      <button id="viewer-next" class="viewer-btn viewer-next" title="Next">›</button>
+      <div class="viewer-meta">
+        <div id="viewer-caption"></div>
+        <div id="viewer-info" class="muted small"></div>
+        <a id="viewer-download" class="small-btn" download style="color:#93c5fd;text-decoration:none">下载 / Download</a>
+      </div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

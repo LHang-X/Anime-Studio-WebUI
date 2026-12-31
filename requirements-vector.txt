@@ -1,0 +1,6 @@
+# Optional local semantic vector retrieval (Chroma + BGE-small-zh-v1.5).
+# Install only when you want dense embeddings; without it Studio falls back to
+# BM25 + hashed n-gram vectors.
+chromadb>=0.5
+transformers>=4.40,<5
+torch>=2.0
