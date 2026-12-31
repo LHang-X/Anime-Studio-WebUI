@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from . import agent, ai, auth, comfy, config, db, jobs, rag, vector_store
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 
 app = FastAPI(title="Anime Studio WebUI", version=APP_VERSION, docs_url="/api/docs", redoc_url=None)
 runner = jobs.JobRunner()
