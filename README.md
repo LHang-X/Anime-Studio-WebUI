@@ -1,25 +1,37 @@
 # Anime Studio WebUI
 
-这是一个本地二次元出图工作室控制台，FastAPI + SQLite 做后端，原生 JS 做前端，出图接 ComfyUI，目前是 demo，数据都在本机，第一次打开会让你创建管理员。
+Anime Studio WebUI 是一个本地二次元出图工作室控制台。后端 FastAPI + SQLite，前端原生 JS，出图接 ComfyUI 的 `AutoImageGenerator`。目前是演示版，数据都存在本机，第一次打开会让你创建管理员。
 
-功能围绕出图流程来做：账号、项目、批量任务、图库和 LoRA 数据管理；也接了 LangChain 做提示词扩写，知识库用 Chroma + BGE-small-zh 和 BM25 混合检索，外加一个工具调用循环，可以查项目、建任务、取消或重试任务、补知识库。
+它把出图相关的东西放在一个界面里：账号、项目、批量任务、图库、LoRA 数据，加上提示词扩写、知识库检索和 AI 自动化。我想做的是让不会写提示词、不会编 ComfyUI 工作流的人，也能在浏览器里完成从想法到出图的流程。
 
-## 模型
+## 功能
 
-仓库不放模型，自己下载后放到 ComfyUI 的 models 目录：
+**工作台**  
+手动模式下可以贴多条提示词，一行一条，设置底模、LoRA、尺寸、步数、CFG、采样器、调度器、高清修复和种子。每条提示词可以生成多次，任务按队列串行跑，失败项可以单独重试。底模、LoRA、采样器和调度器都从本机 ComfyUI 实时读取；本机没有的选项会回退到可用值。
 
-| 文件 | 下载 | 放到 |
-|---|---|---|
-| anima-base-v1.0.safetensors | [Hugging Face](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors) | `ComfyUI/models/diffusion_models/` |
-| qwen_3_06b_base.safetensors | [Hugging Face](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors) | `ComfyUI/models/text_encoders/` |
-| qwen_image_vae.safetensors | [Hugging Face](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors) | `ComfyUI/models/vae/` |
-| anima_wuwa_characters_v1.safetensors | [GitHub](https://github.com/LHang-X/Anime-Studio-WebUI/raw/main/loras/anima_wuwa_characters_v1.safetensors) | `ComfyUI/models/loras/` |
+**AI 自动化**  
+工作台里还有一个「AI 自动化」标签。输入目标后，Agent 通过 JSON 工具循环调用检索、查看项目、扩写提示词、创建任务、查任务状态、取消或重试任务、新建项目、补充知识库等工具，过程会留下 trace。默认允许直接操作，也可以关掉执行权限，只生成任务草稿。
 
-LoRA 放在仓库的 `loras/` 里，用 Git LFS 存储；网页上点链接就能下载，命令行 clone 的话先装 git-lfs，再执行 `git lfs pull`。
+**知识库与提示词**  
+知识库支持上传 Markdown/TXT 文档和检索。向量部分用 Chroma + BGE-small-zh，和 BM25 做混合检索；缺依赖或模型时会回退到 BM25 + 哈希向量。AI 设置里可以配置任意 OpenAI 兼容接口，用于提示词扩写、批量扩写和提示词教练。
 
-## 启动
+**LoRA 数据**  
+可以按角色、画风、物品建立数据集，上传图片后用 WD14 或视觉 API 自动标注，也能手动修改。支持校验数据、生成训练计划、准备训练文件、启动训练和查看日志。训练环境、采样器、底模、LoRA、Anima 三件套和 WD14 都有自检入口。
 
-需要先装 ComfyUI 和 Python 3.10+。
+**其他**  
+图库和任务详情可以放大看图和下载，支持审核与 ZIP 导出；界面支持中英文切换；管理员可以创建 API Token 供脚本调用。
+
+## 技术实现
+
+- 任务队列用 SQLite 保存，单 worker 串行提交 ComfyUI，支持取消、失败重试和状态查询
+- 提示词链用 LangChain（`ChatPromptTemplate | ChatOpenAI | StrOutputParser`），模型返回不稳定 JSON 时有解析兜底
+- 知识库文档按 420 字切块、60 字重叠；分词混合英文标签和中文二元组，按 BM25 与向量分数融合后取 Top K
+- Agent 是受限的 JSON ReAct 循环，最多 6 步，工具参数由 Python 侧校验后再执行
+- 训练通过本机 `sd-scripts` 的 SDXL/Anima 训练脚本，自动生成配置、数据集目录和启动命令
+
+## 运行
+
+需要先装好 ComfyUI 和 Python 3.10+，模型放到 ComfyUI 的 models 目录。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 `
@@ -28,27 +40,35 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 `
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-安装脚本会补插件、创建 `.venv`、装依赖、写 `.studio.json`，不会动已有的模型和数据。
+启动后打开 <http://127.0.0.1:8200>。安装和依赖的细节看 [BEFORE_DOWNLOAD.md](BEFORE_DOWNLOAD.md)。
 
-启动后打开 <http://127.0.0.1:8200>，第一次进入会提示创建管理员。
+## 模型
 
-## 配置
+仓库不放模型，模型从官方仓库下载：
 
-- AI API：登录后进「AI 设置」，填 Base URL、Key 和模型
-- ComfyUI 路径：安装时传 `-ComfyUI`，或者改根目录的 `.studio.json`
-- 模型和 LoRA：放 ComfyUI 的 `models` 目录；页面里也能点「重新扫描」或「从电脑选择」
-- 数据：`data/`，数据库是 `data/studio.db`
+| 文件 | 下载 |
+|---|---|
+| anima-base-v1.0.safetensors | [Hugging Face](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors) |
+| qwen_3_06b_base.safetensors | [Hugging Face](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors) |
+| qwen_image_vae.safetensors | [Hugging Face](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors) |
+| anima_wuwa_characters_v1.safetensors | [GitHub](https://github.com/LHang-X/Anime-Studio-WebUI/raw/main/loras/anima_wuwa_characters_v1.safetensors) |
 
-## 训练
+官方模型页：<https://huggingface.co/circlestone-labs/Anima/tree/main/split_files>。LoRA 用 Git LFS 存储，命令行 clone 后需要 `git lfs pull`。
 
-LoRA 数据页可以打标签、校验数据、生成训练计划、准备训练文件、启动训练；训练用本机的 `sd-scripts`，启动前先跑一次「训练环境自检」，看显卡和路径对不对。
+## 目录
 
-## 其他
+```text
+app/        FastAPI 后端：认证、项目、任务、RAG、AI、Agent、数据库
+web/        原生 JS 前端
+scripts/    备份恢复和自动化示例
+tests/      单元测试
+vendor/     ComfyUI-DeepSeek-Prompt 插件源码
+```
 
-单测：
+## 测试
 
 ```powershell
 python -m unittest discover -s tests
 ```
 
-插件源码在 `vendor/ComfyUI-DeepSeek-Prompt`，更多说明在 [BEFORE_DOWNLOAD.md](BEFORE_DOWNLOAD.md) 和 [CHANGELOG.md](CHANGELOG.md)。
+目前 14 个测试，覆盖任务创建、种子、模型家族、RAG、Agent 解析、权限和 API Token。
