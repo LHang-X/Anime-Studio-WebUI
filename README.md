@@ -2,9 +2,9 @@
 
 面向二次元出图工作室的本地 Web 控制台，建立在 **ComfyUI + ComfyUI-DeepSeek-Prompt** 之上。
 
-当前版本：**v1.5.2（Demo：本地工作室 MVP + RAG + AI 自动化 Agent + 图片查看 + 批量次数 + 本机自检）**。
+当前版本：**v1.6.0（Demo：本地工作室 MVP + RAG + AI 自动化 Agent + 图片查看 + 批量次数 + 本机自检）**。
 
-> Demo 模型包只包含 Anima 一套（约 5.41 GiB）；因 GitHub 单文件/单个 Release 资产限制，模型以 7z 分卷提供，不属于 git 仓库内容。仓库只提交代码与文档。
+> **模型权重不进入 GitHub 仓库，也不打进发布包。** 请按下面的下载链接自行下载，放到本机 ComfyUI 对应的 models 目录。
 
 它不重新实现推理引擎，而是把现有插件能力包装成可登录、可批量、可追踪的工作室工具：
 
@@ -38,7 +38,41 @@
 - **LoRA 数据集 / AI 辅助标注 / 训练自检**：数据集卡片总览、封面图、图片查看器；标注来源可选自动 / WD14 / 视觉 API / 模板；训练前可跑「训练环境自检」
 - 高级：管理员可创建 API Token（Bearer / X-API-Key），外部脚本可批量提交任务、轮询、下载图片、调用 RAG/Agent；提供 `scripts/automation_example.py`（入口 `/api/tokens`，不占侧栏）
 
-> 下载/安装前请先阅读 [BEFORE_DOWNLOAD.md](BEFORE_DOWNLOAD.md)：安装包可能携带模型权重，安装器会复制并覆盖 ComfyUI `models/` 下的同名文件，且会创建虚拟环境、安装依赖。
+> 下载/安装前请先阅读 [BEFORE_DOWNLOAD.md](BEFORE_DOWNLOAD.md)：安装器会创建虚拟环境、安装依赖，并在缺少插件时复制插件。
+
+## 模型下载与放置（模型不进仓库）
+
+本仓库**不包含任何模型权重**。使用 Anima 链路时，请从官方仓库下载以下文件，自己放进 ComfyUI 对应目录：
+
+官方 Anima 仓库（`circlestone-labs/Anima`，License 以模型页为准）：
+
+```text
+https://huggingface.co/circlestone-labs/Anima/tree/main/split_files
+```
+
+| 文件 | 下载地址 | 放到 |
+|---|---|---|
+| `anima-base-v1.0.safetensors` | [diffusion_models](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors) | `ComfyUI/models/diffusion_models/` |
+| `qwen_3_06b_base.safetensors` | [text_encoders](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors) | `ComfyUI/models/text_encoders/` |
+| `qwen_image_vae.safetensors` | [vae](https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors) | `ComfyUI/models/vae/` |
+
+示例（自行安装 `huggingface_hub` 后）：
+
+```powershell
+huggingface-cli download circlestone-labs/Anima `
+  --include "split_files/diffusion_models/anima-base-v1.0.safetensors" `
+  --local-dir .\models_anima
+```
+
+下载后把 `anima-base-v1.0.safetensors` 等文件放进对应目录，重启 ComfyUI，再到 Studio「模型」页点「运行环境自检」。
+
+### LoRA
+
+`anima_wuwa_characters_v1.safetensors` 是作者本机自用的 LoRA，**没有公开下载链接，也不随仓库分发**。其他人请：
+
+- 使用自己训练或有权使用的 LoRA，放到 `ComfyUI/models/loras/`；或
+- 不使用 LoRA，在 Studio 里选 `none`；
+- Anima 底模与 Qwen/VAE 官方文件可以公开下载；角色 LoRA 不包含在内。
 
 ## 架构
 

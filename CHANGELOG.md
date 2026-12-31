@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 - 2026-12-31
+
+- Distribution changed to code-only GitHub repo + README download links:
+  - model weights are NOT committed, NOT attached to the repo, and NOT packaged in the clean zip
+  - README lists official Anima model download links and exact `ComfyUI/models/...` target folders
+  - removed model bundle/split-archive packaging (`package_models.ps1`, `bundle/`, dist model parts) from this repository flow
+  - the private `anima_wuwa_characters_v1.safetensors` LoRA has no public link; others should use their own LoRA (or none)
+- `BEFORE_DOWNLOAD.md` updated: no bundled weights; users download models themselves before/after installing
+
 ## 1.5.2 - 2026-12-31
 
 - Demo release packaging:

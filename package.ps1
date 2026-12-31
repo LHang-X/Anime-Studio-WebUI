@@ -17,7 +17,7 @@ $stage = Join-Path $env:TEMP ("studio-package-" + [Guid]::NewGuid().ToString("N"
 $stageRoot = Join-Path $stage "Anime-Studio-WebUI"
 New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
 
-$items = @("app", "web", "scripts", "docs", "tests", "start.ps1", "install.ps1", "package.ps1", "package_models.ps1", "requirements.txt", "requirements-vector.txt", "README.md", "BEFORE_DOWNLOAD.md", "CHANGELOG.md", ".env.example", ".gitignore")
+$items = @("app", "web", "scripts", "docs", "tests", "start.ps1", "install.ps1", "package.ps1", "requirements.txt", "requirements-vector.txt", "README.md", "BEFORE_DOWNLOAD.md", "CHANGELOG.md", ".env.example", ".gitignore")
 foreach ($it in $items) {
   $src = Join-Path $root $it
   if (Test-Path -LiteralPath $src) {
